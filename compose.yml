@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # 1. Die Datenbank (Sorgt oft für Verzögerungen beim Start, daher wichtig für den Test)
+  postgres-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: testuser
+      POSTGRES_PASSWORD: testpassword
+      POSTGRES_DB: mytestdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testuser -d mytestdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Die eigentliche Anwendung (API-Service)
+  api-service:
+    image: node:18-alpine
+    working_dir: /app
+    # Ein schlanker Inline-Befehl, der eine Mini-API simuliert, die auf die DB wartet
+    command: >
+      sh -c "echo 'Warte auf Datenbank...';
+             sleep 3;
+             echo 'Starte Webserver auf Port 8080...';
+             node -e \"
+               const http = require('http');
+               const server = http.createServer((req, res) => {
+                 if (req.url === '/health') {
+                   res.writeHead(200, {'Content-Type': 'application/json'});
+                   res.end(JSON.stringify({ status: 'OK', database: 'connected' }));
+                 } else {
+                   res.writeHead(404);
+                   res.end();
+                 }
+               });
+               server.listen(8080);
+             \""
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://testuser:testpassword@postgres-db:5432/mytestdb
+    depends_on:
+      postgres-db:
+        condition: service_healthy # Wartet, bis der DB-Healthcheck grün ist
+
+volumes:
+  db_data:

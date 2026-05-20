@@ -1,0 +1,38 @@
+name: Docker Stack Integration Test
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-stack:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v4
+
+      - name: Docker Compose validieren
+        run: docker compose config
+
+      - name: Stack starten
+        run: docker compose up -d
+
+      - name: Warten, bis die Services bereit sind (Healthcheck)
+        run: |
+          echo "Warte auf die Verfügbarkeit der Services..."
+          # Beispiel: Wartet, bis eine API auf Port 8080 antwortet (maximal 60 Sekunden)
+          timeout 60s sh -c 'until curl -s http://localhost:8080/health; do sleep 2; done' || false
+
+      - name: Integrationstests ausführen
+        run: |
+          echo "Starte Tests..."
+          # Hier rufst du dein Test-Skript auf. 
+          # Alternativ kannst du einen Test-Container im Stack nutzen:
+          # docker compose exec -T api-service npm test
+
+      - name: Stack herunterfahren und aufräumen
+        if: always() # Wird IMMER ausgeführt, auch wenn die Tests fehlschlagen
+        run: docker compose down -v
